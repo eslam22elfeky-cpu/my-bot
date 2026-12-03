@@ -28,19 +28,25 @@ yes | pkg update >/dev/null 2>&1 || true
 pkg install -y proot-distro procps
 
 echo "==> 2/3 تسطيب Ubuntu (5-10 دقايق أول مرة)..."
-ROOTFS="$PREFIX/var/lib/proot-distro/installed-rootfs/ubuntu"
-[ -d "$ROOTFS/usr" ] || proot-distro install ubuntu
-[ -d "$ROOTFS/usr" ] || { echo "❌ Ubuntu متسطبش، شغّل الأمر تاني"; exit 1; }
+ok=0
+for i in 1 2 3 4; do
+  if proot-distro login ubuntu -- true >/dev/null 2>&1; then ok=1; break; fi
+  echo "محاولة $i ..."
+  proot-distro install ubuntu:24.04 || proot-distro install ubuntu || true
+  sleep 3
+done
+proot-distro login ubuntu -- true >/dev/null 2>&1 || { echo "❌ Ubuntu متسطبش. شغّل: bash ~/mybot/phone_setup.sh تاني"; exit 1; }
 
 echo "==> 3/3 تسطيب مكتبات البوت (5-10 دقايق)..."
-mkdir -p "$ROOTFS/root/bot"
-cp -r "$SRC"/. "$ROOTFS/root/bot/"
 proot-distro login ubuntu -- bash -c "
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -y && apt-get install -y python3 python3-venv python3-pip
+  apt-get update -y && apt-get install -y python3 python3-venv python3-pip git
+  if [ -d /root/bot/.git ]; then cd /root/bot && git pull -q; else rm -rf /root/bot && git clone -q https://github.com/eslam22elfeky-cpu/my-bot /root/bot; fi
   cd /root/bot && { [ -d venv ] || python3 -m venv venv; }
   ./venv/bin/pip install -q --upgrade pip && ./venv/bin/pip install -r requirements.txt
 "
+# copy the keys into Ubuntu
+proot-distro login ubuntu -- bash -c 'cat > /root/bot/.env' < "$SRC/.env"
 
 cat > "$HOME/start-bot.sh" <<'EOS'
 #!/data/data/com.termux/files/usr/bin/bash
